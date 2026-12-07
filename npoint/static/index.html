@@ -1,0 +1,69 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>npoint</title>
+<style>
+:root{color-scheme:dark}body{font-family:system-ui;background:#111;color:#eee;margin:0;padding:16px;max-width:980px;margin:auto}
+h1{font-size:20px}h2{font-size:15px;margin:0 0 8px;color:#9ab}section{background:#1a1a1a;border:1px solid #2a2a2a;border-radius:8px;padding:14px;margin:12px 0}
+button{padding:8px 14px;border-radius:6px;border:1px solid #444;background:#2a2a2a;color:#eee;cursor:pointer}button.p{background:#2b6;border:0}button:disabled{opacity:.4}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.pill{padding:2px 8px;border-radius:99px;font-size:12px;background:#333}
+.ok{background:#1d5c3a}.bad{background:#7a2a2a}.warn{background:#7a5a1a}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 6px;border-bottom:1px solid #2a2a2a;text-align:left}
+input[type=text],input[type=password],input[type=time]{padding:7px;border-radius:6px;border:1px solid #444;background:#222;color:#eee;width:100%;box-sizing:border-box}
+label{display:grid;gap:4px;font-size:13px;margin:8px 0}iframe{width:100%;height:760px;border:1px solid #333;border-radius:6px;background:#000}.m{color:#889;font-size:12px}
+</style>
+<h1>npoint <span id=mode class=pill></span></h1>
+<section><h2>상태</h2><div class=row>
+ 세션 <span id=sess class=pill></span> <span id=sat class=m></span>
+ <span class=m>다음 실행 <b id=next></b></span></div>
+ <div class=row style="margin-top:10px">
+ <button class=p id=bRun>지금 실행</button><button id=bDry>dry-run (누르지 않고 판정만)</button><button id=bChk>세션 확인</button><button id=bLogin>네이버 로그인</button></div>
+ <div id=prog class=m style="margin-top:10px"></div></section>
+<section id=loginBox hidden><h2>네이버 로그인 (15분 후 자동 종료)</h2>
+ <div class=row style="margin-bottom:8px"><button class=p id=bDone>로그인 완료</button><span class=m>아래 화면에서 직접 로그인한 뒤 완료를 누르세요. 비밀번호는 저장되지 않고 세션만 프로필에 남습니다.</span></div>
+ <div class=row style="margin-bottom:8px"><input type=text id=tt placeholder="한글 등 입력할 글자 (원격 화면에서 입력칸을 먼저 클릭)" style="flex:1"><button id=bType>입력 전송</button></div>
+ <iframe id=vnc></iframe></section>
+<section><h2>최근 실행</h2><table><thead><tr><th>시각<th>구분<th>날짜<th>전체<th>성공<th>이미<th>종료<th>차단<th>?<th>받기 가능<th>포인트<th>웹훅<th></thead><tbody id=runs></tbody></table></section>
+<section id=detailBox hidden><h2>실행 상세 <button id=bCloseD style="float:right">닫기</button></h2><table><thead><tr><th>#<th>이벤트<th>결과<th>화면 문구<th>스크린샷</thead><tbody id=detail></tbody></table></section>
+<section><h2>로그 <span class=m>(실시간)</span> <a href="/api/logs/file?n=5000" target=_blank class=m style="float:right">전체 로그 파일</a></h2>
+ <pre id=log style="height:320px;overflow:auto;background:#0b0b0b;border:1px solid #2a2a2a;border-radius:6px;padding:8px;font-size:12px;white-space:pre-wrap;margin:0"></pre></section>
+<section><h2>설정</h2>
+ <label>웹훅 URL<input type=text id=wu></label>
+ <label>웹훅 시크릿 <span class=m id=ws></span><input type=password id=wk placeholder="비워 두면 유지"></label>
+ <div class=row><label>실행 시각 (KST)<input type=time id=rt></label><label style="grid-auto-flow:column;align-items:center;margin-top:22px"><input type=checkbox id=se> 자동 실행</label></div>
+ <button class=p id=bSave>저장</button> <span id=saved class=m></span></section>
+<script>
+const $=id=>document.getElementById(id);let S=null,loginShown=false,formInit=false;
+async function api(p,b){const r=await fetch(p,b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}:{});if(r.status==401)location='/login';return r}
+const lab={idle:'대기',running:'실행 중',checking:'세션 확인 중',login:'로그인 모드'};
+function pill(el,t,c){el.textContent=t;el.className='pill '+c}
+function nextRun(s){const [h,m]=s.settings.run_time.split(':');const n=new Date(s.now);const d=new Date(n);d.setHours(h,m,0,0);if(d<=n)d.setDate(d.getDate()+1);
+ return s.settings.schedule_enabled?(d.getMonth()+1)+'/'+d.getDate()+' '+s.settings.run_time:'꺼짐'}
+async function load(){const r=await api('/api/status');S=await r.json();const m=S.mode;
+ pill($('mode'),lab[m],m=='idle'?'':'warn');const se=S.session;
+ if(!se)pill($('sess'),'미확인','warn');else if(se.ok===true)pill($('sess'),'로그인됨','ok');else if(se.ok===false)pill($('sess'),'로그인 필요','bad');else pill($('sess'),'확인 실패','warn');
+ $('sat').textContent=se?se.at.replace('T',' '):'';$('next').textContent=nextRun(S);
+ const busy=m!='idle';['bRun','bDry','bChk','bLogin'].forEach(i=>$(i).disabled=busy);
+ $('prog').textContent=m=='running'?`진행 ${S.progress.length}/${S.current?.total??'?'} `+S.progress.map(p=>p.result).join(' '):'';
+ const ls=m=='login';$('loginBox').hidden=!ls;if(ls&&!loginShown){$('vnc').src='/novnc/vnc.html?autoconnect=true&path=vnc/ws&resize=scale&reconnect=true';loginShown=true}
+ if(!ls){loginShown=false;$('vnc').src='about:blank'}
+ $('runs').innerHTML=S.runs.map(x=>{const s=x.summary;const w=x.webhook=='ok'?'ok':x.webhook=='failed'?'bad':'';
+  return `<tr style="cursor:pointer" onclick="showRun(${x.id})"><td>${x.started.slice(5,16).replace('T',' ')}<td>${x.trigger=='schedule'?'자동':'수동'}${x.dry_run?' (dry)':''}<td>${s.date}<td>${s.total}<td>${s.success}<td>${s.already}<td>${s.ended}<td>${s.blocked}<td>${s.unknown}<td>${s.available??''}<td>${s.points!=null?'+'+s.points+'원':''}<td><span class="pill ${w}">${x.webhook}</span>${x.webhook=='failed'?` <button onclick="event.stopPropagation();resend(${x.id})">재전송</button>`:''}<td>${s.login_required?'로그인 필요':s.error||(s.no_post?'글 없음':'')}`}).join('');
+ if(!formInit){$('wu').value=S.settings.webhook_url;$('rt').value=S.settings.run_time;$('se').checked=S.settings.schedule_enabled;formInit=true}
+ $('ws').textContent=S.settings.secret_set?'(설정됨)':'(없음)'}
+async function act(p,b){const r=await api(p,b);if(r.status==409)alert('다른 작업이 진행 중입니다');load()}
+$('bRun').onclick=()=>confirm('실제로 포인트 받기 버튼을 눌러 적립합니다. 진행할까요?')&&act('/api/run',{dry_run:false});
+$('bDry').onclick=()=>act('/api/run',{dry_run:true});$('bChk').onclick=()=>act('/api/check',{});
+$('bType').onclick=async()=>{const r=await api('/api/login/type',{text:$('tt').value});if(r.ok)$('tt').value=''};
+$('bLogin').onclick=()=>act('/api/login/start',{});$('bDone').onclick=()=>act('/api/login/stop',{});
+$('bSave').onclick=async()=>{const r=await api('/api/settings',{webhook_url:$('wu').value,webhook_secret:$('wk').value,run_time:$('rt').value,schedule_enabled:$('se').checked});
+ $('saved').textContent=r.ok?'저장됨':'저장 실패';if(r.ok)$('wk').value='';load()};
+async function resend(id){const r=await api('/api/runs/'+id+'/webhook',{});const d=await r.json();alert('웹훅: '+(d.webhook||d.error));load()}
+const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const RL={success:'성공',already:'이미 받음',ended:'종료',blocked:'차단',unknown:'?',available:'받기 가능'};
+function showRun(id){const x=S.runs.find(r=>r.id==id);if(!x)return;$('detailBox').hidden=false;
+ $('detail').innerHTML=(x.summary.details||[]).map(d=>`<tr><td>${d.i+1}<td>${esc(d.event)}<td>${RL[d.result]||d.result}<td class=m>${esc(d.text||'')}<td>${d.shot?`<a href="/api/shots/${encodeURIComponent(d.shot)}" target=_blank>보기</a>`:''}`).join('')||'<tr><td colspan=5 class=m>상세 없음</td></tr>';
+ $('detailBox').scrollIntoView({behavior:'smooth'})}
+$('bCloseD').onclick=()=>$('detailBox').hidden=true;
+let logSeq=0;async function pollLog(){try{const r=await api('/api/logs?since='+logSeq);const d=await r.json();if(d.lines.length){const el=$('log');const atBottom=el.scrollTop+el.clientHeight>=el.scrollHeight-20;
+ el.textContent+=d.lines.map(l=>`${l.t} ${l.level=='INFO'?'':l.level+' '}${l.msg}`).join('\n')+'\n';logSeq=d.lines[d.lines.length-1].seq;if(atBottom)el.scrollTop=el.scrollHeight}}catch(e){}}
+load();pollLog();setInterval(load,2500);setInterval(pollLog,2000);
+</script></html>

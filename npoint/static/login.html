@@ -1,0 +1,8 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>npoint</title>
+<style>body{font-family:system-ui;background:#111;color:#eee;display:grid;place-items:center;height:100vh;margin:0}
+form{display:grid;gap:10px;width:260px}input,button{padding:10px;border-radius:6px;border:1px solid #444;background:#222;color:#eee}
+button{background:#2b6;border:0;cursor:pointer}#e{color:#f66;min-height:1em}</style>
+<form id=f><b>npoint</b><input id=t type=password placeholder="접속 토큰" autofocus><button>입장</button><div id=e></div></form>
+<script>f.onsubmit=async e=>{e.preventDefault();const r=await fetch('/api/auth',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:t.value})});
+if(r.ok)location='/';else e.textContent='토큰이 맞지 않습니다'}</script></html>

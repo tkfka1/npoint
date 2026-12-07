@@ -1,0 +1,18 @@
+#!/usr/sbin/nft -f
+# Example input firewall: default deny. Replace the addresses with your own
+# reverse proxy / admin hosts. Install: install -m 644 npoint.nft /etc/nftables.conf
+flush ruleset
+table inet npoint_guard {
+  chain input {
+    type filter hook input priority 0; policy drop;
+    iif lo accept
+    ct state established,related accept
+    ct state invalid drop
+    ip protocol icmp accept
+    ip6 nexthdr icmpv6 accept
+    # SSH from your LAN only
+    ip saddr 10.0.0.0/24 tcp dport 22 accept
+    # Web UI only from your reverse proxy
+    ip saddr { 10.0.0.2 } tcp dport 8740 accept
+  }
+}

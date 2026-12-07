@@ -1,0 +1,12 @@
+[Unit]
+Description=npoint window manager
+Requires=npoint-xvfb.service
+After=npoint-xvfb.service
+
+[Service]
+Environment=DISPLAY=:99
+ExecStart=/usr/bin/fluxbox
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
