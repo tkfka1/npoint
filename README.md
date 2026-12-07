@@ -77,3 +77,7 @@ pip install -e '.[dev]' && pytest
 ## License
 
 MIT
+
+## 내 환경 설정 두기
+
+실제 IP·도메인이 들어간 방화벽이나 서비스 파일은 `deploy/local/` 또는 `*.local.*` 이름으로 두세요. `.gitignore`에 들어 있어 커밋되지 않습니다. 시크릿은 `.env`(커밋 안 됨)나 웹 UI 설정(`data/settings.json`, 커밋 안 됨)에만 넣습니다.

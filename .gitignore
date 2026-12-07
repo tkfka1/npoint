@@ -1,5 +1,23 @@
+# Python
 __pycache__/
+*.py[cod]
 *.egg-info/
 .venv/
+.pytest_cache/
+build/
+dist/
+
+# Secrets and runtime data (never commit)
 .env
+.env.*
+!.env.example
 data/
+*.db
+*.log
+shots/
+unsent-*.json
+
+# Your own deployment overrides (real IPs, hostnames, firewall)
+*.local
+*.local.*
+deploy/local/
