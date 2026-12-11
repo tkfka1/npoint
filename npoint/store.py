@@ -1,3 +1,4 @@
+import contextlib
 import json
 import sqlite3
 from pathlib import Path
@@ -13,10 +14,16 @@ class Store:
                 trigger TEXT, dry_run INTEGER, date TEXT, summary TEXT, webhook TEXT)""")
             c.execute("CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT)")
 
+    @contextlib.contextmanager
     def _c(self):
+        """One short-lived connection: commit on success, roll back on error, always close."""
         c = sqlite3.connect(self.path)
         c.row_factory = sqlite3.Row
-        return c
+        try:
+            with c:
+                yield c
+        finally:
+            c.close()
 
     def add_run(self, started, finished, trigger, dry_run, date, summary, webhook) -> int:
         with self._c() as c:
