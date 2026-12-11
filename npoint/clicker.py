@@ -88,13 +88,22 @@ def parse_history(text: str, mmdd: str, since_hhmm: str) -> dict:
 
 
 def read_history(ctx, mmdd: str, since_hhmm: str) -> dict | None:
+    # The history page keeps background requests open, so "networkidle" can time out.
+    # Wait for the DOM and then for today's entries to render instead. Retry once.
+    m, d = mmdd.split("/")
     page = ctx.new_page()
     try:
-        page.goto(HISTORY_URL, wait_until="networkidle", timeout=30000)
-        page.wait_for_timeout(2000)
-        return parse_history(page.inner_text("body"), mmdd, since_hhmm)
-    except Exception as e:
-        log.warning("포인트 내역 읽기 실패: %s", e)
+        for attempt in (1, 2):
+            try:
+                page.goto(HISTORY_URL, wait_until="domcontentloaded", timeout=30000)
+                try:
+                    page.get_by_text(f"{m}.{d}", exact=False).first.wait_for(timeout=15000)
+                except Exception:
+                    pass
+                page.wait_for_timeout(1500)
+                return parse_history(page.inner_text("body"), mmdd, since_hhmm)
+            except Exception as e:
+                log.warning("포인트 내역 읽기 실패 (시도 %d): %s", attempt, e)
         return None
     finally:
         page.close()
