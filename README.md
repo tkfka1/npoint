@@ -57,7 +57,7 @@
 apt install python3-venv xvfb x11vnc novnc fluxbox xdotool xclip fonts-noto-cjk
 # Google Chrome: https://www.google.com/chrome/ (Playwright channel="chrome")
 git clone https://github.com/tkfka1/npoint /opt/npoint && cd /opt/npoint
-python3 -m venv .venv && .venv/bin/pip install -e .
+python3 -m venv .venv && .venv/bin/pip install -c requirements.lock -e .
 cp .env.example .env && sed -i "s/^NPOINT_WEB_TOKEN=.*/NPOINT_WEB_TOKEN=$(openssl rand -hex 24)/" .env && chmod 600 .env
 sed -i "s#./data#/opt/npoint/data#g" .env
 cp deploy/npoint-xvfb.service deploy/npoint-wm.service deploy/npoint.service /etc/systemd/system/
@@ -71,7 +71,7 @@ CLI: `npoint links`(오늘 링크), `npoint run [--dry-run] [--links-file F] [--
 ## 개발
 
 ```sh
-pip install -e '.[dev]' && pytest
+pip install -c requirements.lock -e '.[dev]' && pytest
 ```
 
 ## License

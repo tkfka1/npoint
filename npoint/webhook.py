@@ -6,7 +6,7 @@ import re
 import time
 from pathlib import Path
 
-import httpx
+import httpx2
 
 log = logging.getLogger("npoint")
 
@@ -32,13 +32,13 @@ def send(url: str, secret: str, payload: dict, fallback_dir: Path, retries: int 
             "Authorization": f"Bearer {secret}",
         }
         try:
-            r = httpx.post(url, content=body, headers=headers, timeout=15)
+            r = httpx2.post(url, content=body, headers=headers, timeout=15)
             if r.status_code < 300:
                 return True
             log.warning("웹훅 응답 %d (시도 %d): %s", r.status_code, attempt + 1, r.text[:200])
             if 400 <= r.status_code < 500 and r.status_code != 429:
                 break  # client error: retrying will not help
-        except httpx.HTTPError as e:
+        except httpx2.HTTPError as e:
             log.warning("웹훅 오류 (시도 %d): %s", attempt + 1, e)
         if attempt < retries - 1:
             time.sleep(2 ** attempt)

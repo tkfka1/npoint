@@ -21,3 +21,5 @@ unsent-*.json
 *.local
 *.local.*
 deploy/local/
+dist/
+build.log

@@ -1,17 +1,27 @@
+[build-system]
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "npoint"
 version = "0.1.0"
 description = "Personal automation that claims Naver Pay click-point links and reports results by signed webhook."
 readme = "README.md"
-license = { text = "MIT" }
-requires-python = ">=3.10"
-dependencies = ["playwright>=1.45", "httpx>=0.27", "fastapi>=0.110", "uvicorn[standard]>=0.29"]
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = [
+    "playwright>=1.66",
+    "httpx2>=2.18",
+    "fastapi>=0.167",
+    "uvicorn[standard]>=0.56",
+]
 
 [project.urls]
 Homepage = "https://github.com/tkfka1/npoint"
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=9.2"]
 
 [project.scripts]
 npoint = "npoint.cli:main"
@@ -19,8 +29,9 @@ npoint = "npoint.cli:main"
 [tool.setuptools.package-data]
 npoint = ["static/*"]
 
-[tool.setuptools]
-packages = ["npoint"]
+[tool.setuptools.packages.find]
+include = ["npoint*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = ["error"]

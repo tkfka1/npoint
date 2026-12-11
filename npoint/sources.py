@@ -2,7 +2,7 @@
 import re
 from datetime import datetime
 
-import httpx
+import httpx2
 
 LIST_URL = "https://eomisae.co.kr/ec"
 LINK_RE = re.compile(r"https://campaign2\.naver\.com/npay/v2/click-point/\?[^\s\"'<>]*eventId=[^\s\"'<>]+")
@@ -35,7 +35,7 @@ def find_post_url(list_html: str, mmdd: str) -> str | None:
 
 def fetch_today(now: datetime | None = None) -> tuple[str, str | None, list[str]]:
     mmdd = (now or datetime.now()).strftime("%m/%d")
-    with httpx.Client(headers={"User-Agent": UA}, timeout=20, follow_redirects=True) as c:
+    with httpx2.Client(headers={"User-Agent": UA}, timeout=20, follow_redirects=True) as c:
         post = find_post_url(c.get(LIST_URL).text, mmdd)
         if not post:
             return mmdd, None, []

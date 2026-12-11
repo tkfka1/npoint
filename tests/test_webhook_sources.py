@@ -24,3 +24,62 @@ def test_extract_links_prefers_untruncated():
     base = "https://campaign2.naver.com/npay/v2/click-point/?eventId=A"
     html = f'<a href="{base}&request_id=1&aot_source=x">{base}&request_id=1&aot_so...</a>'
     assert extract_links(html) == [f"{base}&request_id=1&aot_source=x"]
+
+
+def test_send_posts_signed_json(tmp_path):
+    import http.server
+    import json
+    import threading
+
+    from npoint.webhook import send
+
+    got = {}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            got["headers"] = dict(self.headers)
+            got["body"] = self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(204)
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.handle_request, daemon=True).start()
+    ok = send(f"http://127.0.0.1:{srv.server_port}/hook", "s3cret", {"date": "12/11", "points": 68},
+              tmp_path, key="npoint-1211")
+    srv.server_close()
+    assert ok
+    h = got["headers"]
+    assert h["Authorization"] == "Bearer s3cret"
+    assert h["Idempotency-Key"] == "npoint-1211"
+    assert h["X-Signature"] == sign("s3cret", h["X-Timestamp"], got["body"])
+    assert json.loads(got["body"]) == {"date": "12/11", "points": 68}
+
+
+def test_send_gives_up_on_4xx_and_saves(tmp_path):
+    import http.server
+    import threading
+
+    from npoint.webhook import send
+
+    hits = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            hits.append(1)
+            self.send_response(401)
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    ok = send(f"http://127.0.0.1:{srv.server_port}/", "k", {"date": "12/11"}, tmp_path, key="npoint-x")
+    srv.shutdown()
+    srv.server_close()
+    assert not ok and len(hits) == 1
+    assert (tmp_path / "unsent-npoint-x.json").exists()

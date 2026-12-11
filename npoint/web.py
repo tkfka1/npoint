@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import hashlib
 import hmac
 import threading
@@ -31,11 +32,12 @@ def create_app() -> FastAPI:
     def authed(cookies) -> bool:
         return hmac.compare_digest(cookies.get("npoint_auth", ""), cookie_val)
 
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-
-    @app.on_event("startup")
-    def _start():
+    @contextlib.asynccontextmanager
+    async def lifespan(_app):
         threading.Thread(target=runner.scheduler_loop, daemon=True).start()
+        yield
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
