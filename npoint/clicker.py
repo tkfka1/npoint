@@ -87,24 +87,40 @@ def parse_history(text: str, mmdd: str, since_hhmm: str) -> dict:
             "balance": int(bal.group(1).replace(",", "")) if bal else None}
 
 
-def read_history(ctx, mmdd: str, since_hhmm: str) -> dict | None:
-    # The history page keeps background requests open, so "networkidle" can time out.
-    # Wait for the DOM and then for today's entries to render instead. Retry once.
+def read_history(ctx, mmdd: str, since_hhmm: str, expect: int = 0) -> dict | None:
+    """Read today's earnings from the point history page.
+
+    The page keeps background requests open, so "networkidle" can time out. Wait for
+    today's date header instead, and retry until at least `expect` entries show up
+    (new entries can appear a few seconds after the claim). Returns None, not 0,
+    when today's entries cannot be read, so callers never report a wrong 0원.
+    """
     m, d = mmdd.split("/")
+    marker = f"날짜 {m}.{d}"
     page = ctx.new_page()
+    last = None
     try:
-        for attempt in (1, 2):
+        for attempt in (1, 2, 3):
             try:
                 page.goto(HISTORY_URL, wait_until="domcontentloaded", timeout=30000)
                 try:
-                    page.get_by_text(f"{m}.{d}", exact=False).first.wait_for(timeout=15000)
+                    page.wait_for_function(
+                        "m => document.body && document.body.innerText.replace(/\\s+/g, ' ').includes(m)",
+                        arg=marker, timeout=20000)
                 except Exception:
-                    pass
+                    log.warning("포인트 내역에 오늘(%s) 항목이 안 보임 (시도 %d)", marker, attempt)
+                    continue
                 page.wait_for_timeout(1500)
-                return parse_history(page.inner_text("body"), mmdd, since_hhmm)
+                last = parse_history(page.inner_text("body"), mmdd, since_hhmm)
+                if last["entries"] >= expect:
+                    return last
+                log.info("포인트 내역 %d건, 기대 %d건. 다시 읽음 (시도 %d)", last["entries"], expect, attempt)
+                page.wait_for_timeout(5000)
             except Exception as e:
                 log.warning("포인트 내역 읽기 실패 (시도 %d): %s", attempt, e)
-        return None
+        if last:
+            log.warning("포인트 내역 건수가 적립 건수와 다름: %d/%d", last["entries"], expect)
+        return last
     finally:
         page.close()
 
@@ -176,7 +192,7 @@ def run(cfg: Config, links: list[str], dry_run: bool = False,
                 time.sleep(random.uniform(cfg.delay_min, cfg.delay_max))
         history = None
         if not dry_run and counts[J.CLAIMED] and not login_required:
-            history = read_history(ctx, datetime.now().strftime("%m/%d"), started_hhmm)
+            history = read_history(ctx, datetime.now().strftime("%m/%d"), started_hhmm, expect=counts[J.CLAIMED])
             if history:
                 log.info("포인트 내역: 이번 실행 +%d원 (%d건), 잔액 %s원",
                          history["earned"], history["entries"], history["balance"])
